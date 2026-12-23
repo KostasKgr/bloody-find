@@ -1,0 +1,10 @@
+// The executable. `ffi: Ffi {}` permits `std.os.Libc` (lstat) and `std.sys.ProcSys` (execve). No C
+// symbol is declared here.
+Package {
+    name: "bloody_find"
+    version: "0.1.0"
+    entry: "bloody_find.main"
+    deps: [Dep { name: "policy", caps: [] }]
+    caps: [.Env, .Process, .Stdio]
+    ffi: Ffi {}
+}

@@ -1,0 +1,97 @@
+/// Property tests. `blood test --seeds START:COUNT` widens the range; a failure prints its seed.
+namespace policy
+
+priv const FORBIDDEN: [str; 10] = ["-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls", "-files0-from"]
+
+/// Primaries that take one free-text operand, besides `-printf`, listed apart from `role_of` so that the properties do
+/// not repeat the implementation's table.
+priv const TEXT_PREDICATES: [str; 21] = ["-anewer", "-cnewer", "-newer", "-samefile", "-fstype", "-group", "-user", "-ilname", "-iname", "-ipath", "-iregex", "-iwholename", "-lname", "-name", "-path", "-regex", "-wholename", "-newermt", "-neweraa", "-newerBm", "-newercc"]
+
+priv const WORDS: [str; 34] = [".", "a", "", "-", "--", "/", "(", ")", "!", ",", "-not", "-a", "-o", "-and", "-or", "-true", "-print", "-print0", "-ls", "-prune", "-type", "f", "-size", "1k", "-maxdepth", "1", "-printf", "%p", "-perm", "644", "-H", "-L", "-O2", "-D"]
+
+priv fn is_in(token: str, set: [str]) -> bool {
+    for entry in set {
+        if entry == token { return true }
+    }
+    false
+}
+
+priv fn word(mut t: std.Tape) -> str {
+    match t.pick(6) {
+        0 => FORBIDDEN[t.pick(10)].clone(),
+        1 => TEXT_PREDICATES[t.pick(21)].clone(),
+        2 => t.utf8(12),
+        3 => "-${t.ascii(8)}",
+        _ => WORDS[t.pick(34)].clone(),
+    }
+}
+
+/// Appends one well-formed expression.
+priv fn push_expression(mut t: std.Tape, mut out: Vec<str>, depth: u64) {
+    match t.pick(if depth == 0 { 3 } else { 6 }) {
+        0 => out.push("-true"),
+        1 => out.push("-print"),
+        2 => {
+            out.push(TEXT_PREDICATES[t.pick(21)].clone())
+            out.push(word(mut t))
+        },
+        3 => {
+            out.push("!")
+            push_expression(mut t, mut out, depth - 1)
+        },
+        4 => {
+            out.push("(")
+            push_expression(mut t, mut out, depth - 1)
+            out.push(")")
+        },
+        _ => {
+            push_expression(mut t, mut out, depth - 1)
+            if t.bool() { out.push(["-a", "-o", ",", "-or", "-and"][t.pick(5)].clone()) }
+            push_expression(mut t, mut out, depth - 1)
+        },
+    }
+}
+
+test "any vector gets a verdict that names one of its arguments" (seed: u64, mut t: std.Tape) {
+    let args: Vec<str> = []
+    for _ in 0..t.pick(24) { args.push(word(mut t)) }
+    if check(args) is .Some(r) {
+        assert r.position >= 1 && r.position <= args.len()
+        assert r.token == args[r.position - 1]
+        assert r.reason.len() > 0
+    }
+}
+
+test "a permitted vector holds a forbidden token only after a predicate that takes text" (seed: u64, mut t: std.Tape) {
+    let args: Vec<str> = []
+    for _ in 0..t.pick(12) { args.push(word(mut t)) }
+    if check(args) is .None {
+        for i in 0..args.len() {
+            if is_in(args[i], FORBIDDEN) { assert i > 0 && (args[i - 1] == "-printf" || is_in(args[i - 1], TEXT_PREDICATES)) }
+        }
+    }
+}
+
+test "well-formed expressions are permitted until a forbidden action follows" (seed: u64, mut t: std.Tape) {
+    let args: Vec<str> = ["."]
+    push_expression(mut t, mut args, 5)
+    assert check(args) is .None
+    args.push(FORBIDDEN[t.pick(10)].clone())
+    let at = args.len()
+    let tail = t.pick(4)
+    for _ in 0..tail { args.push(word(mut t)) }
+    let found = false
+    if check(args) is .Some(r) { found = r.class == .Blocked && r.position == at }
+    assert found
+}
+
+test "diagnostics contain only printable ASCII and three lines" (seed: u64, mut t: std.Tape) {
+    let token = t.bytes(300)
+    let text = describe(.Invalid, 1, token.view_of(), "reason")
+    let lines: u64 = 1
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if b == '\n' { lines += 1 } else { assert b >= ' ' && b <= '~' }
+    }
+    assert lines == 3
+}

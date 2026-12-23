@@ -1,0 +1,48 @@
+/// Turns a rejection into terminal-safe text.
+namespace policy
+
+/// Longest token excerpt shown, in input bytes.
+priv const MAX_SHOWN: u64 = 200
+
+/// `bytes` as printable ASCII. Every other byte, and the backslash, is escaped, so an argument
+/// cannot send control sequences, reorder text or forge a line of the diagnostic.
+pub fn printable(bytes: [u8]) -> str {
+    let out = ""
+    let shown = if bytes.len() > MAX_SHOWN { MAX_SHOWN } else { bytes.len() }
+    for i in 0..shown {
+        let b = bytes[i]
+        if b == '\\' {
+            out.push("\\\\")
+        } else if b == '\n' {
+            out.push("\\n")
+        } else if b == '\t' {
+            out.push("\\t")
+        } else if b >= ' ' && b <= '~' {
+            out.push(ascii(b))
+        } else {
+            out.push("\\x")
+            out.push(ascii(hex_digit(b / 16)))
+            out.push(ascii(hex_digit(b % 16)))
+        }
+    }
+    if shown < bytes.len() { out.push("... (${bytes.len()} bytes)") }
+    if bytes.len() == 0 { out.push("(empty)") }
+    out
+}
+
+/// The one-character text for an ASCII byte.
+priv fn ascii(b: u8) -> str { std.text.from_utf8_lossy([b]) }
+
+priv fn hex_digit(n: u8) -> u8 {
+    if n < 10 { n + '0' } else { n - 10 + 'a' }
+}
+
+/// The diagnostic for one refused argument.
+pub fn describe(class: Class, position: u64, token: [u8], reason: str) -> str {
+    let word = match class {
+        .Blocked => "blocked",
+        .Unsupported => "unsupported",
+        .Invalid => "invalid",
+    }
+    "bloody-find: $word argument $position: ${printable(token)}\nReason: $reason.\nNo search was run."
+}

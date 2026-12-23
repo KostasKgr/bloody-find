@@ -1,0 +1,222 @@
+/// The supported GNU find vocabulary: what each expression token is and which operand it takes.
+///
+/// The table is the subset common to findutils 4.9.0 and 4.10.0 that only reads and prints. A token
+/// that is absent is unsupported, so an addition in a later findutils release is refused until it is
+/// reviewed here.
+namespace policy
+
+/// The operand a primary consumes. Operands are never looked up as expression tokens, so
+/// `-name -delete` is a search for a file called `-delete`.
+@derive(Copy, Eq)
+pub enum Operand {
+    Nothing
+    /// A pattern, path, name or date, which find interprets.
+    Text
+    /// Unsigned decimal integer.
+    Count
+    /// Decimal integer with an optional `+` or `-`.
+    Compare
+    /// Decimal number, fraction allowed, with an optional `+` or `-`.
+    Decimal
+    Size
+    Types
+    Mode
+    RegexType
+    Format
+}
+
+/// The role of one expression token.
+@derive(Copy, Eq)
+pub enum Role {
+    Primary { operand: Operand }
+    Not
+    Open
+    Close
+    Binary
+    /// Recognized and refused because it runs a program.
+    Runs
+    /// Recognized and refused because it deletes files.
+    Deletes
+    /// Recognized and refused because it writes to a named file.
+    Writes
+    /// Recognized and refused because start points would come from unchecked input.
+    Indirect
+    Unknown
+}
+
+pub fn role_of(token: str) -> Role {
+    if is_newer_xy(token) { return .Primary(.Text) }
+    match token {
+        "!" | "-not" => .Not,
+        "(" => .Open,
+        ")" => .Close,
+        "-a" | "-and" | "-o" | "-or" | "," => .Binary,
+
+        "-exec" | "-execdir" | "-ok" | "-okdir" => .Runs,
+        "-delete" => .Deletes,
+        "-fprint" | "-fprint0" | "-fprintf" | "-fls" => .Writes,
+        "-files0-from" => .Indirect,
+
+        "-d" | "-daystart" | "-depth" | "-follow" | "-ignore_readdir_race" => .Primary(.Nothing),
+        "-mount" | "-noignore_readdir_race" | "-noleaf" | "-nowarn" | "-warn" | "-xdev" => .Primary(.Nothing),
+        "-maxdepth" | "-mindepth" => .Primary(.Count),
+        "-regextype" => .Primary(.RegexType),
+
+        "-empty" | "-executable" | "-false" | "-nogroup" | "-nouser" => .Primary(.Nothing),
+        "-readable" | "-true" | "-writable" => .Primary(.Nothing),
+        "-anewer" | "-cnewer" | "-newer" | "-samefile" => .Primary(.Text),
+        "-fstype" | "-group" | "-user" => .Primary(.Text),
+        "-ilname" | "-iname" | "-ipath" | "-iregex" | "-iwholename" => .Primary(.Text),
+        "-lname" | "-name" | "-path" | "-regex" | "-wholename" => .Primary(.Text),
+        "-amin" | "-atime" | "-cmin" | "-ctime" | "-mmin" | "-mtime" | "-used" => .Primary(.Decimal),
+        "-gid" | "-inum" | "-links" | "-uid" => .Primary(.Compare),
+        "-size" => .Primary(.Size),
+        "-type" | "-xtype" => .Primary(.Types),
+        "-perm" => .Primary(.Mode),
+
+        "-ls" | "-print" | "-print0" | "-prune" | "-quit" => .Primary(.Nothing),
+        "-printf" => .Primary(.Format),
+        _ => .Unknown,
+    }
+}
+
+/// `-newerXY`: X is one of `aBcm`, Y is one of `aBcmt`. GNU find reads any eight-byte token that
+/// starts with `-newer` this way, before its ordinary table.
+priv fn is_newer_xy(token: str) -> bool {
+    token.len() == 8 && token.starts_with("-newer") && is_one_of(token.byte(6), "aBcm") && is_one_of(token.byte(7), "aBcmt")
+}
+
+pub fn is_one_of(b: u8, set: str) -> bool {
+    for i in 0..set.len() {
+        if set.byte(i) == b { return true }
+    }
+    false
+}
+
+/// Why `value` is not acceptable for `operand`, or `None` when it is.
+pub fn operand_problem(operand: Operand, value: str) -> Option<str> {
+    match operand {
+        .Nothing | .Text => .None,
+        .Count => expect(is_digits(value, 0, value.len()), "expected a non-negative integer"),
+        .Compare => expect(is_digits(value, sign_len(value), value.len()), "expected an integer such as 5, +5 or -5"),
+        .Decimal => expect(is_decimal(value, sign_len(value)), "expected a number such as 5, +5 or -0.5"),
+        .Size => expect(is_size(value), "expected a size such as 10k, +5M or -1G (units: b c w k M G)"),
+        .Types => expect(is_types(value), "expected distinct file types from b c d p f l s, separated by commas"),
+        .Mode => expect(is_mode(value), "expected a mode such as 644, -u=r or /222"),
+        .RegexType => expect(is_regex_type(value), "expected a regular expression type listed by the find manual"),
+        .Format => format_problem(value),
+    }
+}
+
+priv fn expect(ok: bool, problem: str) -> Option<str> {
+    if ok { .None } else { .Some(problem.clone()) }
+}
+
+priv fn sign_len(s: str) -> u64 {
+    if s.len() > 0 && is_one_of(s.byte(0), "+-") { 1 } else { 0 }
+}
+
+priv fn is_digit(b: u8) -> bool { b >= '0' && b <= '9' }
+
+/// Whether `s[from..to]` is one or more ASCII digits.
+priv fn is_digits(s: str, from: u64, to: u64) -> bool {
+    if from >= to { return false }
+    for i in from..to {
+        if !is_digit(s.byte(i)) { return false }
+    }
+    true
+}
+
+/// Digits with at most one point and at least one digit. Exponents, hexadecimal, `inf` and `nan`,
+/// which find reads through `strtod`, are refused.
+priv fn is_decimal(s: str, from: u64) -> bool {
+    let digits: u64 = 0
+    let points: u64 = 0
+    for i in from..s.len() {
+        let b = s.byte(i)
+        if is_digit(b) { digits += 1 } else if b == '.' { points += 1 } else { return false }
+    }
+    digits > 0 && points <= 1
+}
+
+priv fn is_size(s: str) -> bool {
+    let end = s.len()
+    if end > 0 && is_one_of(s.byte(end - 1), "bcwkMG") { end -= 1 }
+    is_digits(s, sign_len(s), end)
+}
+
+priv fn is_types(s: str) -> bool {
+    if s.len() % 2 == 0 { return false }
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if i % 2 == 1 {
+            if b != ',' { return false }
+            continue
+        }
+        if !is_one_of(b, "bcdpfls") { return false }
+        for j in 0..i {
+            if s.byte(j) == b { return false }
+        }
+    }
+    true
+}
+
+/// An optional `-` or `/`, then octal digits or symbolic clauses. Only the characters of a symbolic
+/// mode are checked; find reports a clause that does not parse.
+priv fn is_mode(s: str) -> bool {
+    let from: u64 = if s.len() > 0 && is_one_of(s.byte(0), "-/") { 1 } else { 0 }
+    if from >= s.len() { return false }
+    let set = if is_digit(s.byte(from)) { "01234567" } else { "ugoarwxXst+-=," }
+    for i in from..s.len() {
+        if !is_one_of(s.byte(i), set) { return false }
+    }
+    true
+}
+
+priv fn is_regex_type(s: str) -> bool {
+    match s {
+        "findutils-default" | "ed" | "emacs" | "gnu-awk" | "grep" | "posix-awk" | "awk" => true,
+        "posix-basic" | "posix-egrep" | "egrep" | "posix-extended" | "posix-minimal-basic" | "sed" => true,
+        _ => false,
+    }
+}
+
+/// Checks a `-printf` format. Directives that GNU find only warns about are refused, as is `%Z`,
+/// which depends on SELinux.
+priv fn format_problem(s: str) -> Option<str> {
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        i += 1
+        if b == '\\' {
+            if i >= s.len() { return .Some("the format ends in an incomplete escape") }
+            if !is_one_of(s.byte(i), "abfnrtv\\c01234567") { return .Some("the format has an unsupported backslash escape") }
+            i += 1
+        } else if b == '%' {
+            if i < s.len() && s.byte(i) == '%' {
+                i += 1
+                continue
+            }
+            while i < s.len() && is_one_of(s.byte(i), "-+ #0") { i += 1 }
+            while i < s.len() && is_digit(s.byte(i)) { i += 1 }
+            if i < s.len() && s.byte(i) == '.' {
+                i += 1
+                while i < s.len() && is_digit(s.byte(i)) { i += 1 }
+            }
+            if i >= s.len() { return .Some("the format ends in an incomplete % directive") }
+            let directive = s.byte(i)
+            i += 1
+            if is_one_of(directive, "ABCT") {
+                if i >= s.len() || !is_time_field(s.byte(i)) { return .Some("%A, %B, %C and %T need a time field, such as %TY or %T@") }
+                i += 1
+            } else if !is_one_of(directive, "abcdDfFgGhHiklmMnpPsStuUyY") {
+                return .Some("the format has an unsupported % directive")
+            }
+        }
+    }
+    .None
+}
+
+priv fn is_time_field(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '@' || b == '+'
+}

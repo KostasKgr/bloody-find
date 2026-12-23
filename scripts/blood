@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Runs the pinned Blood compiler. Its home directory is inside the checkout, so it reads and writes no
+# user configuration.
+set -euo pipefail
+tools=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.toolchain
+[[ -x $tools/blood/blood ]] || { echo "run scripts/bootstrap.sh first" >&2; exit 1; }
+mkdir -p "$tools/home"
+HOME=$tools/home BLOOD_CC=$tools/bin/clang exec "$tools/blood/blood" "$@"

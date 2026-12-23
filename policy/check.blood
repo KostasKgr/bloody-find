@@ -1,0 +1,136 @@
+/// Decides whether an argument vector may be given to GNU find.
+namespace policy
+
+@derive(Copy, Eq)
+pub enum Class {
+    /// A recognized capability that is never permitted.
+    Blocked
+    /// Not part of the supported syntax.
+    Unsupported
+    /// Supported syntax used incorrectly.
+    Invalid
+}
+
+/// Why an argument vector was refused. `position` counts from 1, as `$1` does in a shell.
+pub struct Rejection {
+    class: Class
+    position: u64
+    token: str
+    reason: str
+}
+
+priv const NEEDS_EXPRESSION: str = "an expression is missing after this token"
+
+/// Checks every argument after the program name. `None` means the whole vector is permitted.
+///
+/// The order follows GNU find: leading options, start points, then the expression. The scan keeps
+/// its state in counters and one stack, so nesting depth cannot exhaust the call stack.
+pub fn check(args: [str]) -> Option<Rejection> {
+    let i = skip_leading_options(args)
+    while i < args.len() && !starts_expression(args[i]) {
+        if args[i] == ")" || args[i] == "," {
+            return reject(.Invalid, args, i, "an expression cannot start with this token")
+        }
+        if is_root(args[i]) {
+            return reject(.Blocked, args, i, "searching from the filesystem root is not permitted by bloody-find; name a directory below it")
+        }
+        i += 1
+    }
+    check_expression(args, i)
+}
+
+priv fn reject(class: Class, args: [str], index: u64, reason: str) -> Option<Rejection> {
+    .Some(Rejection { class, position: index + 1, token: args[index].clone(), reason: reason.clone() })
+}
+
+/// The index of the first argument that is not `-H`, `-L`, `-P`, `-O0` to `-O3` or the `--` that
+/// ends them. `-D` is not skipped, so the expression check refuses it.
+priv fn skip_leading_options(args: [str]) -> u64 {
+    for i in 0..args.len() {
+        match args[i] {
+            "-H" | "-L" | "-P" | "-O0" | "-O1" | "-O2" | "-O3" => {},
+            "--" => return i + 1,
+            _ => return i,
+        }
+    }
+    args.len()
+}
+
+/// GNU find's rule for where start points end. A lone `-` is a file name.
+priv fn starts_expression(token: str) -> bool {
+    token == "!" || token == "(" || (token.len() > 1 && token.byte(0) == '-')
+}
+
+/// Whether `path` names `/` by its text alone: absolute, with every component cancelled by `.` or
+/// `..`. Symbolic links and relative paths that climb to the root are not resolved.
+pub fn is_root(path: str) -> bool {
+    if !path.starts_with("/") { return false }
+    let depth: u64 = 0
+    let start: u64 = 1
+    for i in 1..=path.len() {
+        if i < path.len() && path.byte(i) != '/' { continue }
+        let width = i - start
+        if width == 2 && path.byte(start) == '.' && path.byte(start + 1) == '.' {
+            if depth > 0 { depth -= 1 }
+        } else if width > 0 && !(width == 1 && path.byte(start) == '.') {
+            depth += 1
+        }
+        start = i + 1
+    }
+    depth == 0
+}
+
+priv fn check_expression(args: [str], from: u64) -> Option<Rejection> {
+    let open: Vec<u64> = []
+    // Whether the next token must begin an operand of the expression. `last` is the token that
+    // created the need; an empty expression has none.
+    let wants_operand = false
+    let any = false
+    let last: u64 = from
+    let i = from
+    while i < args.len() {
+        let role = role_of(args[i])
+        match role {
+            .Runs => return reject(.Blocked, args, i, "running other programs is not permitted by bloody-find"),
+            .Deletes => return reject(.Blocked, args, i, "deleting files is not permitted by bloody-find"),
+            .Writes => return reject(.Blocked, args, i, "writing output to a file is not permitted by bloody-find; print to standard output instead"),
+            .Indirect => return reject(.Blocked, args, i, "reading start points from a file is not permitted by bloody-find; pass them as arguments"),
+            .Unknown => {
+                if starts_expression(args[i]) {
+                    return reject(.Unsupported, args, i, "bloody-find does not support this option or predicate")
+                }
+                return reject(.Invalid, args, i, "start points must come before the expression; quote patterns such as '*.txt' to stop the shell expanding them")
+            },
+            .Not => wants_operand = true,
+            .Open => {
+                open.push(i)
+                wants_operand = true
+            },
+            .Close => {
+                if open.len() == 0 { return reject(.Invalid, args, i, "this ')' has no matching '('") }
+                if wants_operand { return reject(.Invalid, args, i, "an expression is missing before this ')'") }
+                let _ = open.pop() ?? 0
+            },
+            .Binary => {
+                if !any || wants_operand { return reject(.Invalid, args, i, "an expression is missing before this operator") }
+                wants_operand = true
+            },
+            .Primary { operand } => {
+                if operand != .Nothing {
+                    if i + 1 >= args.len() { return reject(.Invalid, args, i, "this predicate needs an argument") }
+                    if operand_problem(operand, args[i + 1]) is .Some(problem) {
+                        return reject(.Invalid, args, i + 1, "invalid argument to ${args[i]}: $problem")
+                    }
+                    i += 1
+                }
+                wants_operand = false
+            },
+        }
+        any = true
+        last = i
+        i += 1
+    }
+    if wants_operand { return reject(.Invalid, args, last, NEEDS_EXPRESSION) }
+    if open.len() > 0 { return reject(.Invalid, args, open[open.len() - 1], "this '(' has no matching ')'") }
+    .None
+}

@@ -1,0 +1,80 @@
+/// The only component with authority to start a program. It launches one fixed path.
+namespace bloody_find
+
+/// GNU find, as Debian and Ubuntu install it. Not configurable: an override would let the caller
+/// choose what runs.
+pub const BACKEND: str = "/usr/bin/find"
+
+/// How long the version query may take, in nanoseconds.
+priv const VERSION_TIMEOUT_NS: u64 = 10_000_000_000
+
+/// Exit statuses the wrapper itself returns. GNU find uses 0 and 1.
+pub const EXIT_REJECTED: u8 = 125
+pub const EXIT_UNSUITABLE: u8 = 126
+pub const EXIT_MISSING: u8 = 127
+
+pub struct LaunchError {
+    status: u8
+    reason: str
+}
+
+/// The findutils versions whose source `policy.role_of` was reviewed against.
+pub fn is_reviewed_version(output: str) -> bool {
+    output.starts_with("find (GNU findutils) 4.9.0\n") || output.starts_with("find (GNU findutils) 4.10.0\n")
+}
+
+/// Whether a file's owner and mode leave root as the only account that can replace or change it.
+pub fn is_root_controlled(uid: u32, mode: u16) -> bool {
+    uid == 0 && mode & 0o022 == 0
+}
+
+/// Replaces this process with GNU find, or fails without having searched.
+pub fn launch(args: [str], env: std.sys.EnvMap) needs { std.os.Libc, std.sys.Process, std.sys.ProcSys } fails { LaunchError } {
+    check_file()?
+    check_version(env)?
+    let argv: Vec<str> = ["find"]
+    for arg in args { argv.push(arg.clone()) }
+    try { std.sys.exec_replace(BACKEND, argv, env)? } catch {
+        std.os.Errno { code } => fail LaunchError { status: EXIT_UNSUITABLE, reason: "$BACKEND could not be started (errno $code)" },
+    }
+}
+
+/// Requires a regular file, reached through directories, that only root controls. `lstat` does not
+/// follow a symbolic link in the last component, so a link in place of the backend is refused.
+priv fn check_file() needs { std.os.Libc } fails { LaunchError } {
+    for dir in ["/", "/usr", "/usr/bin"] {
+        let st = stat(dir)?
+        if !is_root_controlled(std.sys.stat_uid(st), std.sys.stat_mode(st)) {
+            fail LaunchError { status: EXIT_UNSUITABLE, reason: "$dir is not controlled by root alone" }
+        }
+    }
+    let st = stat(BACKEND)?
+    let mode = std.sys.stat_mode(st)
+    if mode & 0o170000 != 0o100000 {
+        fail LaunchError { status: EXIT_UNSUITABLE, reason: "$BACKEND is not a regular file" }
+    }
+    if !is_root_controlled(std.sys.stat_uid(st), mode) {
+        fail LaunchError { status: EXIT_UNSUITABLE, reason: "$BACKEND is not controlled by root alone" }
+    }
+}
+
+priv fn stat(path: str) -> std.sys.CStat needs { std.os.Libc } fails { LaunchError } {
+    try { std.os.lstat(path)? } catch {
+        std.os.Errno { code } if code == std.os.ENOENT => fail LaunchError { status: EXIT_MISSING, reason: "$path does not exist" },
+        std.os.Errno { code } => fail LaunchError { status: EXIT_UNSUITABLE, reason: "$path could not be examined (errno $code)" },
+    }
+}
+
+priv fn check_version(env: std.sys.EnvMap) needs { std.sys.Process } fails { LaunchError } {
+    let query = std.sys.command(BACKEND)
+    std.sys.arg(mut query, "--version")
+    query.env = .Some([])
+    query.timeout_ns = VERSION_TIMEOUT_NS
+    let out = try { std.sys.run_bytes(query, 65536)? } catch {
+        std.sys.IoError { .. } => fail LaunchError { status: EXIT_UNSUITABLE, reason: "$BACKEND could not be started to read its version" },
+    }
+    let text = std.text.from_utf8_lossy(out.stdout.view_of())
+    if out.timed_out || !(out.status is .Code(0)) || !is_reviewed_version(text) {
+        fail LaunchError { status: EXIT_UNSUITABLE, reason: "$BACKEND is not GNU findutils 4.9.0 or 4.10.0, the versions this build supports" }
+    }
+}

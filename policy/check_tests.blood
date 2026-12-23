@@ -1,0 +1,132 @@
+namespace policy
+
+/// Splits a row on spaces. `_` stands for an empty argument.
+priv fn argv(row: str) -> Vec<str> {
+    if row.len() == 0 { return [] }
+    let out: Vec<str> = []
+    for word in row.split(" ") { out.push(if word == "_" { "" } else { word.clone() }) }
+    out
+}
+
+/// `ok`, or the class and position of the rejection.
+priv fn verdict(args: [str]) -> str {
+    match check(args) {
+        .None => "ok",
+        .Some(r) => {
+            let class = match r.class { .Blocked => "blocked", .Unsupported => "unsupported", .Invalid => "invalid" }
+            "$class ${r.position}"
+        },
+    }
+}
+
+priv fn expect_rows(want: str, rows: [str]) needs { std.test.Asserts } {
+    for row in rows { std.test.assert_eq(row, verdict(argv(row)), want) }
+}
+
+test "supported searches are permitted" {
+    expect_rows("ok", [
+        "", ".", "a b c", "-", "_", "-- .", "-H -L -P -O3 -- a", "-L", "-O0 .", "-print",
+        ". -name *.go -type f", ". -maxdepth 2 -type f -print0", ". ( -name *.go -o -name *.md ) -print",
+        ". ! -name a", ". -not -name a", ". ! ! -true", ". -true -a -false", ". -true -and -false",
+        ". -true -or -false", ". -print , -print", ". ( ( -true ) )", ". -name a -name b",
+        ". -maxdepth 1 -maxdepth 2 -mindepth 0", ". -path ./x -prune -o -print", ". -quit",
+        "!x (y )z ,w -print",
+    ])
+}
+
+test "every supported predicate is permitted with its operand" {
+    expect_rows("ok", [
+        ". -d", ". -daystart", ". -depth", ". -follow", ". -ignore_readdir_race", ". -mount",
+        ". -noignore_readdir_race", ". -noleaf", ". -nowarn", ". -warn", ". -xdev", ". -maxdepth 0",
+        ". -mindepth 1", ". -regextype posix-extended", ". -empty", ". -executable", ". -false", ". -nogroup",
+        ". -nouser", ". -readable", ". -true", ". -writable", ". -anewer f", ". -cnewer f", ". -newer f",
+        ". -samefile f", ". -fstype ext4", ". -group g", ". -user u", ". -ilname p", ". -iname p", ". -ipath p",
+        ". -iregex p", ". -iwholename p", ". -lname p", ". -name p", ". -path p", ". -regex p", ". -wholename p",
+        ". -amin 1", ". -atime +1", ". -cmin -1", ". -ctime 1", ". -mmin 0.5", ". -mtime -.5", ". -used 1",
+        ". -gid 0", ". -inum 5", ". -links +1", ". -uid -5", ". -size 1", ". -size +10k", ". -size -1G",
+        ". -size 1b", ". -size 1c", ". -size 1w", ". -size 1M", ". -type f", ". -type b,c,d,p,f,l,s",
+        ". -xtype l", ". -perm 644", ". -perm -u=r,g=w", ". -perm /222", ". -perm u+x", ". -ls", ". -print",
+        ". -print0", ". -prune", ". -quit", ". -printf %p\\n", ". -newermt yesterday", ". -neweraB f", ". -newerBa f",
+        ". -newercm f", ". -newermc f",
+    ])
+}
+
+test "actions that run, delete or write are blocked wherever they are expressions" {
+    for token in ["-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls", "-files0-from"] {
+        std.test.assert_eq("first $token", verdict(argv("$token")), "blocked 1")
+        std.test.assert_eq("after a path $token", verdict(argv(". $token x ;")), "blocked 2")
+        std.test.assert_eq("after options $token", verdict(argv("-L -- $token")), "blocked 3")
+        std.test.assert_eq("after false $token", verdict(argv(". -false -a $token")), "blocked 4")
+        std.test.assert_eq("after quit $token", verdict(argv(". -quit , $token /dev/null")), "blocked 4")
+        std.test.assert_eq("in a group $token", verdict(argv(". ( ! $token )")), "blocked 4")
+        std.test.assert_eq("after an operand $token", verdict(argv(". -name x $token")), "blocked 4")
+    }
+}
+
+test "a blocked name used as an operand is only text" {
+    for token in ["-exec", "-delete", "-fls", "(", ")", "!", ",", "-o", "--", "-"] {
+        std.test.assert_eq("-name $token", verdict(argv(". -name $token")), "ok")
+        std.test.assert_eq("-path $token", verdict(argv(". -path $token -print")), "ok")
+        std.test.assert_eq("-newer $token", verdict(argv(". -newer $token")), "ok")
+    }
+    // Seed 3722 of the fuzz tests: the format is the text "-exec", which find prints.
+    assert verdict(["", "-printf", "-exec"]) == "ok"
+    // The operand of the first -name is the second -name, so the action is an expression.
+    assert verdict(argv(". -name -name -delete")) == "blocked 4"
+}
+
+test "unknown syntax is unsupported" {
+    expect_rows("unsupported 2", [
+        ". -foo", ". --name x", ". -context x", ". -help", ". --help", ". -version", ". ---noop", ". -NAME x",
+        ". -exec=rm", ". -executables", ". -P", ". -H", ". -O3", ". --", ". -(", ". -)", ". -!", ". -,", ". -x",
+        ". -newerXY f", ". -newertm f", ". -newerm", ". -newermtt f", ". -maxdepth=1", ". -show-control-chars safe",
+    ])
+    expect_rows("unsupported 1", ["-D exec .", "-O .", "-O4 .", "-O33 .", "-LP .", "-f ."])
+}
+
+test "misused syntax is invalid at the offending argument" {
+    expect_rows("invalid 2", [". -name", ". -maxdepth", ". -printf", ". -newermt", ". -o -true", ". -a", ". )", ". (", ". !", ". ,"])
+    expect_rows("invalid 3", [". -true )", ". ( )", ". -true -o", ". -true x", ". ! )", ". ! -o -true", ". -print ,", ". -print -", ". ( ("])
+    expect_rows("invalid 2", [". ( -true", ". ( ( -true )"])
+    expect_rows("invalid 1", [")", ",", ") -print"])
+    expect_rows("invalid 4", [". -name a.go b.go", ". ( -true -o"])
+}
+
+test "operand values are checked" {
+    expect_rows("invalid 3", [
+        ". -maxdepth -1", ". -maxdepth +1", ". -maxdepth x", ". -maxdepth _", ". -size _", ". -size k", ". -size 1T",
+        ". -size 1.5M", ". -size +", ". -size --1", ". -type _", ". -type x", ". -type fd", ". -type f,", ". -type ,f",
+        ". -type f,f", ". -type D", ". -perm _", ". -perm -", ". -perm +111", ". -perm 888", ". -perm 0x1", ". -uid x",
+        ". -uid 1.5", ". -mtime 1e3", ". -mtime 0x1", ". -mtime inf", ". -mtime nan", ". -mtime .", ". -mtime 1.2.3",
+        ". -mtime _", ". -regextype perl", ". -regextype help", ". -printf %", ". -printf %Z", ". -printf %-10Z",
+        ". -printf %(x)", ". -printf %{x", ". -printf %A", ". -printf %T%", ". -printf %q", ". -printf \\q",
+        ". -printf \\", ". -printf ok%5.3", ". -printf %5%",
+    ])
+    expect_rows("ok", [
+        ". -printf %%", ". -printf _", ". -printf %-10.5p%#m\\0\\101\\c", ". -printf %T@%TY%A+%Bk%Cd",
+        ". -printf %a%b%c%d%D%f%F%g%G%h%H%i%k%l%m%M%n%p%P%s%S%t%u%U%y%Y",
+    ])
+}
+
+test "every spelling of the root is blocked as a start point" {
+    for root in ["/", "//", "///", "/.", "/..", "/../..", "/./", "//.//", "/a/..", "/a/../", "/a/b/../..", "/../a/.."] {
+        std.test.assert_eq(root, verdict(argv("$root")), "blocked 1")
+        std.test.assert_eq("$root bounded", verdict(argv("$root -maxdepth 1")), "blocked 1")
+        std.test.assert_eq("$root later", verdict(argv("-H . $root")), "blocked 3")
+    }
+    for path in ["/a", "/a/", "//a", "/...", "/.a", "/..a", "/a/b/..", "/../a", "a/..", "..", ".", "./", "_"] {
+        std.test.assert_eq(path, verdict(argv("$path")), "ok")
+    }
+    assert verdict(argv(". -path /")) == "ok"
+}
+
+test "deep nesting is handled without recursion" {
+    let args: Vec<str> = ["."]
+    for _ in 0..50000 { args.push("(") }
+    args.push("-true")
+    assert verdict(args) == "invalid 50001"
+    for _ in 0..50000 { args.push(")") }
+    assert verdict(args) == "ok"
+    args.push("-delete")
+    assert verdict(args) == "blocked 100003"
+}

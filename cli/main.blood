@@ -1,0 +1,69 @@
+/// The command: read the raw argument vector, check all of it, then refuse or launch.
+namespace bloody_find
+
+priv const VERSION_TEXT: str = "bloody-find 0.1.0\nRestricted wrapper for GNU find (findutils 4.9.0 and 4.10.0) at /usr/bin/find.\n"
+
+priv const HELP_TEXT: str = """
+Usage: bloody-find [-H] [-L] [-P] [-O0..-O3] [starting-point...] [expression]
+
+Checks its arguments, then runs GNU find with exactly those arguments. It
+permits searches that read and print, and refuses the whole command otherwise.
+
+Refused: -exec -execdir -ok -okdir -delete -fprint -fprint0 -fprintf -fls
+         -files0-from, any search from /, and any syntax not listed in
+         docs/syntax.md.
+
+Exit status: that of find (0 or 1), or
+  125  the arguments were refused and no search was run
+  126  /usr/bin/find is not a supported GNU find, or could not be started
+  127  /usr/bin/find does not exist
+"""
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys } {
+        run(std.os.args_bytes())
+    }
+}
+
+priv fn run(raw: Vec<std.bytes.Bytes>) -> u8 needs { std.os.Libc, std.sys.Env, std.sys.Process, std.sys.ProcSys, std.sys.Stdio } {
+    let args: Vec<str> = []
+    for i in 0..raw.len() {
+        // `exec_replace` takes text, and a lossy conversion would search for a different name.
+        let text = try { std.text.from_utf8_slice(raw[i].view_of())? } catch {
+            std.Malformed { .. } => {
+                std.sys.Stdio.eprintln(policy.describe(.Unsupported, i + 1, raw[i].view_of(), "the argument is not valid UTF-8"))
+                return EXIT_REJECTED
+            },
+        }
+        args.push(move text)
+    }
+    if args.len() == 1 {
+        match args[0] {
+            "--help" | "-help" => return print(HELP_TEXT),
+            "--version" | "-version" => return print(VERSION_TEXT),
+            _ => {},
+        }
+    }
+    if policy.check(args) is .Some(r) {
+        std.sys.Stdio.eprintln(policy.describe(r.class, r.position, std.bytes.of_str(r.token).view_of(), r.reason))
+        return EXIT_REJECTED
+    }
+    try {
+        launch(args, backend_environment())?
+        EXIT_UNSUITABLE
+    } catch {
+        LaunchError { status, reason } => {
+            std.sys.Stdio.eprintln("bloody-find: cannot run the search\nReason: $reason.\nNo search was run.")
+            status
+        },
+    }
+}
+
+priv fn print(text: str) -> u8 needs { std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(text)?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+    }
+}

@@ -1,0 +1,33 @@
+/// The environment GNU find receives.
+namespace bloody_find
+
+/// Locale and time zone: the variables that change how patterns match and dates print. Everything
+/// else is dropped, including `PATH` and every variable the dynamic loader reads.
+priv const KEPT: [str; 10] = ["LANG", "LC_ALL", "LC_COLLATE", "LC_CTYPE", "LC_MESSAGES", "LC_MONETARY", "LC_NUMERIC", "LC_TIME", "TZ", "LC_IDENTIFICATION"]
+
+/// Whether `value` is a name or a POSIX time zone rule and cannot be a path outside the system's
+/// locale and zone directories. libc opens files that these variables name.
+pub fn is_plain_value(value: [u8]) -> bool {
+    if value.len() == 0 || value.len() > 128 { return false }
+    if value[0] == '/' || value[0] == '.' { return false }
+    if value[0] == ':' && value.len() > 1 && value[1] == '/' { return false }
+    for i in 0..value.len() {
+        let b = value[i]
+        let alphanumeric = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+        if !alphanumeric && !policy.is_one_of(b, "_-+.,@:/<>") { return false }
+        if b == '.' && i > 0 && value[i - 1] == '.' { return false }
+    }
+    true
+}
+
+pub fn backend_environment() -> std.sys.EnvMap needs { std.sys.Env } {
+    let env = std.sys.EnvMap.empty()
+    for name in KEPT {
+        if std.sys.Env.var_bytes(name) is .Some(value) {
+            if is_plain_value(value.view_of()) {
+                env = env.set_bytes(std.bytes.of_str(name).view_of(), value.view_of()) ?? std.sys.EnvMap.empty()
+            }
+        }
+    }
+    env
+}

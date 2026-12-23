@@ -1,0 +1,40 @@
+namespace bloody_find
+
+test "only reviewed findutils versions are accepted" {
+    assert is_reviewed_version("find (GNU findutils) 4.9.0\nCopyright")
+    assert is_reviewed_version("find (GNU findutils) 4.10.0\nCopyright")
+    for text in ["", "find (GNU findutils) 4.9.0", "find (GNU findutils) 4.10.0-dirty\n", "find (GNU findutils) 4.11.0\n", "find (GNU findutils) 4.8.0\n", "bfs 4.1.1\n", "BusyBox v1.37.0\n", " find (GNU findutils) 4.9.0\n"] {
+        std.test.assert_eq(text, is_reviewed_version(text), false)
+    }
+}
+
+test "files that another account can change are refused" {
+    assert is_root_controlled(0, 0o100755)
+    assert is_root_controlled(0, 0o104755)
+    assert !is_root_controlled(1000, 0o100755)
+    assert !is_root_controlled(65534, 0o100755)
+    assert !is_root_controlled(0, 0o100775)
+    assert !is_root_controlled(0, 0o100757)
+}
+
+test "locale and zone values cannot be file paths" {
+    for text in ["C", "C.UTF-8", "en_US.UTF-8", "de_DE@euro", "UTC", "Europe/Athens", ":Europe/Athens", "EST5EDT,M3.2.0,M11.1.0/2", "<+03>-3"] {
+        std.test.assert_eq(text, is_plain_value(std.bytes.of_str(text).view_of()), true)
+    }
+    for text in ["", "/etc/passwd", ":/etc/passwd", "../x", "a/../../x", "x..", "a b", "a\nb", "é", "$(x)"] {
+        std.test.assert_eq(text, is_plain_value(std.bytes.of_str(text).view_of()), false)
+    }
+}
+
+test "only locale and zone variables reach the backend" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("PATH", "/evil")
+        std.sys.Env.Test.set("LD_PRELOAD", "/evil.so")
+        std.sys.Env.Test.set("FIND_BLOCK_SIZE", "1")
+        std.sys.Env.Test.set("LANG", "C.UTF-8")
+        std.sys.Env.Test.set("TZ", "/etc/passwd")
+        let env = backend_environment()
+        assert env.len() == 1
+        assert env.get("LANG") is .Some("C.UTF-8")
+    }
+}

@@ -1,0 +1,22 @@
+namespace policy
+
+test "tokens are escaped to printable ASCII" {
+    assert printable(b"-delete") == "-delete"
+    assert printable(b"") == "(empty)"
+    assert printable(b"a\n\t\\b") == "a\\n\\t\\\\b"
+    assert printable([27, 91, 0, 127, 255]) == "\\x1b[\\x00\\x7f\\xff"
+    assert printable(std.bytes.of_str("é").view_of()) == "\\xc3\\xa9"
+}
+
+test "long tokens are shortened" {
+    let long: Vec<u8> = []
+    for _ in 0..1000 { long.push('a') }
+    let shown = printable(long.view_of())
+    assert shown.len() < 230 && shown.ends_with("... (1000 bytes)")
+}
+
+test "a diagnostic names the class, position, token and reason" {
+    assert describe(.Blocked, 4, b"-delete", "why") == "bloody-find: blocked argument 4: -delete\nReason: why.\nNo search was run."
+    assert describe(.Unsupported, 1, b"x", "r").starts_with("bloody-find: unsupported argument 1: x\n")
+    assert describe(.Invalid, 2, b"y", "r").starts_with("bloody-find: invalid argument 2: y\n")
+}
