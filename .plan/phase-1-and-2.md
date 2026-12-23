@@ -1,6 +1,7 @@
 # Plan: bloody-find Phase 1 and Phase 2
 
-Status: approved 2026-12-23, in progress.
+Status: completed 2026-12-23. Results: [validation](../docs/records/2026-12-23-validation.md),
+[routing recommendation](../docs/routing.md).
 
 Phase 1 delivers `bloody-find`, a Blood program that validates its argument vector against an
 allowlisted GNU find grammar and then replaces itself with `/usr/bin/find`. Phase 2 delivers a
@@ -41,7 +42,8 @@ The path is fixed at `/usr/bin/find` in every option.
 
 - [x] **A (chosen):** before an accepted search, check that the file is a regular,
   root-owned file that group and others cannot write, then run `/usr/bin/find --version` and require
-  GNU findutils 4.9.0 or 4.10.0. Costs one extra fixed launch, about 1 ms here. A findutils upgrade
+  GNU findutils 4.9.0 or 4.10.0. Costs one extra fixed launch, estimated at 1 ms when planned and
+  measured at about 5 ms on Debian 13 and 9 ms on WSL2. A findutils upgrade
   beyond those versions stops accepted searches until its grammar is reviewed and added.
   Further versions are added on demand.
 - [ ] **B:** file checks only. No extra launch and no breakage on upgrade, but BusyBox or an
@@ -101,17 +103,17 @@ A read-only inspection of an Ubuntu 24.04 WSL2 machine found findutils 4.9.0, wi
 
 ## Tasks
 
-- [ ] T1: Toolchain bootstrap script, manifest, ignore rules, license.
-- [ ] T2: Research records: Blood APIs, GNU grammar from both source versions, prior art, trust boundary.
-- [ ] T3: Effect-free parser and policy, with table-driven tests.
-- [ ] T4: Diagnostics with control-character escaping.
-- [ ] T5: Backend check and exec component.
-- [ ] T6: Differential tests on both findutils versions, Bash expansion tests, no-launch proof with
+- [x] T1: Toolchain bootstrap script, manifest, ignore rules, license.
+- [x] T2: Research records: Blood APIs, GNU grammar from both source versions, prior art, trust boundary.
+- [x] T3: Effect-free parser and policy, with table-driven tests.
+- [x] T4: Diagnostics with control-character escaping.
+- [x] T5: Backend check and exec component.
+- [x] T6: Differential tests on both findutils versions, Bash expansion tests, no-launch proof with
   strace, backend failures, signals and pipelines.
-- [ ] T7: Property and fuzz tests with recorded seeds.
-- [ ] T8: README, supported-syntax reference and dated validation record.
-- [ ] T9: Phase 2 recommendation: flow diagrams, threat matrix, strategy comparison, rollout, test plan.
-- [ ] T10: Self-review, a scan for private information, and a clean-clone build and test.
+- [x] T7: Property and fuzz tests with recorded seeds.
+- [x] T8: README, supported-syntax reference and dated validation record.
+- [x] T9: Phase 2 recommendation: flow diagrams, threat matrix, strategy comparison, rollout, test plan.
+- [x] T10: Self-review, a scan for private information, and a clean-clone build and test.
 
 ## Verification
 
@@ -129,6 +131,6 @@ argv handling or safe rejection, or if a step would need root, a host change or 
 ## Known limits
 
 - Blood is pre-alpha and its ownership checker has documented gaps.
-- WSL2 is unverified until D7 is carried out.
+- WSL2 was verified on one Ubuntu 24.04 machine under D7.
 - The wrapper governs only invocations that reach it. Routing is the subject of Phase 2.
 - The wrapper does not limit which readable files a search may list.

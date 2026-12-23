@@ -227,11 +227,11 @@ is "PATH is not searched" "$(PATH=/tmp/decoy:$PATH "$wrapper" src/a.go)" src/a.g
 echo "# signals"
 rm -f /tmp/fifo; mkfifo /tmp/fifo
 for signal in TERM INT HUP KILL; do
-    # The reader never reads, so find blocks on a full pipe until the signal arrives. An interactive
-    # shell's child has default signal handling; `setsid -w env --default-signal` restores that here.
+    # The reader never reads, so find blocks on a full pipe until the signal arrives. Bash starts
+    # background jobs with SIGINT ignored, and `env --default-signal` restores the default.
     sleep 30 </tmp/fifo & reader=$!
     env --default-signal "$wrapper" /usr -printf '%p%p%p%p\n' >/tmp/fifo 2>/dev/null & child=$!
-    for _ in $(seq 100); do [[ $(tr '\0' ' ' </proc/$child/cmdline 2>/dev/null) == *find.real* || $(readlink /proc/$child/exe) == /opt/find.real ]] && break; sleep 0.05; done
+    for _ in $(seq 100); do [[ $(readlink /proc/$child/exe) == /opt/find.real ]] && break; sleep 0.05; done
     is "$signal: the search keeps the wrapper's process ID" "$(readlink /proc/$child/exe)" /opt/find.real
     kill -"$signal" "$child"; wait "$child" 2>/dev/null
     is "$signal status" "$?" "$((128 + $(kill -l "$signal")))"
@@ -252,7 +252,7 @@ for ((n = 0; n < count; n++)); do
         IFS=' ' read -r -a word <<<"${words[RANDOM % ${#words[@]}]}"
         vector+=("${word[@]}")
     done
-    : >"$log"; before=
+    : >"$log"
     "$wrapper" "${vector[@]}" >/tmp/out 2>/tmp/err </dev/null; status=$?
     if [[ $status == 125 ]]; then
         if [[ -s $log || -s /tmp/out ]]; then bad "generated $n: refused after a launch: $(quoted "${vector[@]}")"; else ok; fi

@@ -3,7 +3,7 @@ namespace bloody_find
 
 /// Locale and time zone: the variables that change how patterns match and dates print. Everything
 /// else is dropped, including `PATH` and every variable the dynamic loader reads.
-priv const KEPT: [str; 10] = ["LANG", "LC_ALL", "LC_COLLATE", "LC_CTYPE", "LC_MESSAGES", "LC_MONETARY", "LC_NUMERIC", "LC_TIME", "TZ", "LC_IDENTIFICATION"]
+priv const KEPT: [str; 9] = ["LANG", "LC_ALL", "LC_COLLATE", "LC_CTYPE", "LC_MESSAGES", "LC_MONETARY", "LC_NUMERIC", "LC_TIME", "TZ"]
 
 /// Whether `value` is a name or a POSIX time zone rule and cannot be a path outside the system's
 /// locale and zone directories. libc opens files that these variables name.
