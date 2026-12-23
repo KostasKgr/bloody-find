@@ -1,7 +1,7 @@
 # Validation, 2026-12-23
 
 **Result:** all checks passed on Debian 13 and on Ubuntu 24.04 under WSL2, for bloody-find 0.1.0 at
-commit `0ffd751`.
+commit `4b7f0af`. Runs marked † used commit `0ffd751`, which passed one more locale variable, `LC_IDENTIFICATION`, to find.
 
 ## Environments
 
@@ -30,9 +30,9 @@ Debian 13 only:
 
 | Command | Result |
 | --- | --- |
-| `scripts/blood test policy/fuzz_tests.blood --seeds 0:100000` | 4 properties, 100,000 cases each, passed |
-| `tests/integration.sh 2 3000` and `tests/integration.sh 3 3000` | Each image: 3190 passed, 0 failed |
-| Build from a clean clone in another directory | Byte-identical executable |
+| `scripts/blood test policy/fuzz_tests.blood --seeds 0:100000`, and with `--seeds 100000:100000` | 4 properties, 200,000 cases each in total, passed |
+| `tests/integration.sh 2 3000` and `tests/integration.sh 3 3000` † | Each image: 3190 passed, 0 failed |
+| Build from a clean clone in another directory | Byte-identical executable, and `tests/integration.sh 4 1000` passed |
 
 ## Coverage of the integration tests
 
@@ -59,7 +59,7 @@ Debian 13 only:
 
 ## Overhead
 
-Mean of 200 consecutive searches of a small directory with `-maxdepth 0`:
+Mean † of 200 consecutive searches of a small directory with `-maxdepth 0`:
 
 | | find | bloody-find |
 | --- | --- | --- |
