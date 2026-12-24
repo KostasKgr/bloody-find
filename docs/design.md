@@ -21,7 +21,7 @@ is no option, environment variable or build setting that changes the path or rel
 
 The compiler's capability checks keep the parts separate. They are an aid to review and not a security
 boundary, because Blood is pre-alpha and its ownership checker
-[accepts some unsafe programs](https://github.com/anomalyco/blood/blob/v0.0.20/.github/SECURITY.md).
+[accepts some unsafe programs](https://github.com/anomalyco/blood/blob/v0.0.22/.github/SECURITY.md).
 
 ## Policy
 
@@ -61,6 +61,9 @@ The version identifies the grammar that the policy was reviewed against. It does
 unmodified. That rests on root's control of the path, which also closes the gap between check and use: only root
 could replace the file in between.
 
+A file check alone would accept BusyBox or a findutils version that was not reviewed. A digest fixed at build time would
+identify the file exactly, but would need a build for each distribution and would break with each package rebuild.
+
 In a user namespace that does not map root, root's files appear to belong to another user, and the wrapper
 returns 126.
 
@@ -68,6 +71,25 @@ returns 126.
 
 Find receives the locale variables listed in `cli/environment.blood` and `TZ`, because they change matching and dates. A value
 that could name a file, such as `TZ=/path`, is dropped. Everything else is dropped, including `PATH` and `LD_*`.
+
+## Threat model
+
+The wrapper reduces accidental damage by a model that makes mistakes or follows an injected instruction. It
+applies only to searches that go through it.
+
+It does not:
+
+- stop a process from running `/usr/bin/find`, another program or an interpreter directly;
+- limit which files a search can list, or how long it takes. The root check covers start
+  points only: `/usr`, or a link to `/` that `-L` meets during the search, is not refused;
+- protect against a changed loader environment, such as `LD_PRELOAD`, or a replaced executable. Both act
+  before the wrapper's code runs;
+- make the output safe. File names can hold newlines, terminal control sequences or text aimed at a model.
+  Use `-print0` between programs;
+- replace operating-system isolation.
+
+A copy that an agent can overwrite restricts nothing. For use as a control, a trusted account has to own the
+executable and every directory above it. [routing.md](routing.md) covers deployment.
 
 ## Trust boundary
 

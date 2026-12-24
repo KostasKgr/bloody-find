@@ -1,19 +1,15 @@
 # bloody-find
 
-`bloody-find` is a restricted front end for GNU find, written in [Blood](https://github.com/anomalyco/blood).
-It takes ordinary `find` arguments, checks all of them, and then either refuses the whole command or runs
-`/usr/bin/find` with exactly the same arguments.
+**Let your coding agent use `find` without letting it delete files or run programs.**
 
-It is meant for coding agents that search through Bash, locally or over SSH. Bash expands variables, arrays
-and globs first, so the check applies to the arguments that find would receive and not to the command text.
-
-```bash
-bloody-find . -name '*.go' -type f
-bloody-find . -maxdepth 2 -type f -print0 | xargs -0 wc -l
-bloody-find . \( -name '*.go' -o -name '*.md' \) -print
-```
+`bloody-find` takes ordinary GNU `find` arguments. If the search only reads and prints, it runs the real `find`. If
+not, it refuses, and says why:
 
 ```console
+$ bloody-find . -name '*.go' -type f
+./main.go
+./server/http.go
+
 $ action=-delete
 $ bloody-find . -name '*.tmp' "$action"
 bloody-find: blocked argument 4: -delete
@@ -21,106 +17,71 @@ Reason: deleting files is not permitted by bloody-find.
 No search was run.
 ```
 
-**Status:** early software, built with a pre-alpha compiler. It has had no independent security review.
+## Why not a rule on the command text?
 
-## Behaviour
+A permission rule that reads `find . -name '*.tmp' "$action"` cannot know what `$action` holds. `bloody-find` checks the
+arguments after Bash has expanded every variable, array and glob, so it sees exactly what `find` would receive.
 
-- Searches that only read and print are permitted. [docs/syntax.md](docs/syntax.md) lists the syntax.
-- Actions that run programs, delete files or write to files are blocked, as is any search that starts at `/`.
-- Syntax that is not listed is unsupported and refused. Nothing unknown is passed on to find.
-- An action name used as an operand is only text: `bloody-find . -name -delete` searches for a file called
-  `-delete`.
-- A permitted search replaces the wrapper process with find, so output, exit status and signals are find's.
+It works from a list of what is allowed. Anything it does not recognize is refused, never passed on. And because it
+understands the syntax, `-name -delete` is still a harmless search for a file called `-delete`.
 
-| Exit status | Meaning |
+## What it allows
+
+| Allowed | Refused |
 | --- | --- |
-| 0, 1 | GNU find's own status |
-| 125 | The arguments were refused |
-| 126 | `/usr/bin/find` is unsuitable or could not be started |
-| 127 | `/usr/bin/find` does not exist |
+| Tests on name, path, type, size, time, owner and permissions | Running programs: `-exec`, `-execdir`, `-ok`, `-okdir` |
+| `!`, `-a`, `-o`, parentheses, `-prune`, `-maxdepth` | Deleting files: `-delete` |
+| `-print`, `-print0`, `-printf`, `-ls` | Writing to files: `-fprint`, `-fprintf`, `-fls` and similar |
+| Pipelines, such as `-print0 \| xargs -0 wc -l` | Searches that start at `/`, such as `"$unset/"` |
 
-Refusals are written to standard error in three lines: the class (`blocked`, `unsupported` or `invalid`) with
-the argument's position and text, the reason, and `No search was run.` Bytes outside printable ASCII are
-escaped.
-
-## Requirements
-
-- Linux on x86-64, with a CPU that supports x86-64-v3 (Intel Haswell or AMD Zen, or newer).
-- GNU findutils 4.9.0 (Ubuntu 24.04) or 4.10.0 (Debian 13), installed as `/usr/bin/find` and writable by root
-  alone. With any other version the wrapper refuses to search. Further versions are added on demand; see
-  [Adding a findutils version](docs/design.md#adding-a-findutils-version).
-
-## Build
-
-```bash
-scripts/bootstrap.sh          # downloads the pinned tools into .toolchain/, without root
-scripts/build.sh              # checks, lints, tests and builds build/bloody-find
-tests/integration.sh          # needs bwrap; takes about a minute
-```
-
-`bootstrap.sh` needs `curl`, `tar`, `apt-get` and `gcc` with its C library headers. It pins the Blood release
-and test images by SHA-256, and extracts Clang and strace from the host's package archive without installing
-them. To undo it, delete `.toolchain/`.
-
-To try the build from a directory that you own:
-
-```bash
-install -D -m 755 build/bloody-find "$HOME/bloody-find-test/bloody-find"
-"$HOME/bloody-find-test/bloody-find" . -name '*.md'
-```
-
-A copy that an agent can overwrite restricts nothing. For use as a control, a trusted account has to own the
-executable and every directory above it. [docs/routing.md](docs/routing.md) covers deployment.
+A permitted search gives `find`'s own output and exit status. A refused one exits with 125.
+[Full syntax reference](docs/syntax.md)
 
 ## Install
 
-Install a copy that only root can change, so that a caller cannot replace it:
+You need Linux on x86-64 (Intel Haswell, AMD Zen or newer), with either **Debian 13** or **Ubuntu 24.04**, WSL2 included.
 
 ```bash
+sudo apt-get install git curl gcc libc6-dev
+git clone https://github.com/KostasKgr/bloody-find.git
+cd bloody-find
+scripts/bootstrap.sh    # downloads the build tools into .toolchain/
+scripts/build.sh        # tests and builds
 sudo install -o root -g root -m 755 build/bloody-find /usr/local/bin/bloody-find
 ```
 
-## Threat model
+Installing it as root matters: a copy that the agent can overwrite restricts nothing.
 
-The wrapper reduces accidental damage by a model that makes mistakes or follows an injected instruction. It
-applies only to searches that go through it.
+## Use it with an agent
 
-It does not:
+1. Allow `bloody-find` with any arguments in your agent's command permissions. Keep your existing rules for plain
+   `find`, and for pipes and redirections: `bloody-find . | xargs rm` still deletes.
+2. Add this to the agent's instruction file, such as `AGENTS.md`:
 
-- stop a process from running `/usr/bin/find`, another program or an interpreter directly;
-- limit which files a search can list, or how long it takes. The root check covers start
-  points only: `/usr`, or a link to `/` that `-L` meets during the search, is not refused;
-- protect against a changed loader environment, such as `LD_PRELOAD`, or a replaced executable. Both act
-  before the wrapper's code runs;
-- make the output safe. File names can hold newlines, terminal control sequences or text aimed at a model.
-  Use `-print0` between programs;
-- replace operating-system isolation.
+   ```text
+   Use `bloody-find` instead of `find`. It takes the same arguments, but only permits searches that read and
+   print. If it refuses a search, read the reason and correct the arguments.
+   ```
 
-[docs/design.md](docs/design.md) states the assumptions behind these limits.
+To send plain `find` commands to it automatically, locally or over SSH, see the [routing design](docs/routing.md).
 
-## Differences from GNU find
+## Limits
 
-- Arguments that are not valid UTF-8 are refused. Files with such names are still found and printed.
-- Only the locale variables and `TZ` are passed on. `POSIXLY_CORRECT`, `BLOCK_SIZE` and the rest have no effect.
-- `--help` and `--version`, given alone, describe the wrapper.
-- Some input that find accepts is refused; see [docs/syntax.md](docs/syntax.md#stricter-than-gnu-find).
-- Each search also runs `/usr/bin/find --version`, which adds a few milliseconds.
+- It is early software, written in [Blood](https://github.com/anomalyco/blood), a pre-alpha language. It has had no
+  independent security review.
+- It is a guard against mistakes and injected instructions, not a sandbox. It only covers searches that go through it,
+  and does not stop an agent from running another program.
+- It does not limit which files a search can list, or how long it takes.
 
-## Documentation
+The [threat model](docs/design.md#threat-model) has the details.
 
-| Document | Content |
-| --- | --- |
-| [docs/syntax.md](docs/syntax.md) | Supported, blocked and unsupported syntax |
-| [docs/design.md](docs/design.md) | Architecture, trust boundary and maintenance |
-| [docs/routing.md](docs/routing.md) | Recommended design for making agents use the wrapper; not implemented |
-| [docs/records/](docs/records/) | Dated research and validation results |
+## More
 
-## Future work
+- [Syntax](docs/syntax.md): everything supported and refused, exit statuses, and differences from GNU find
+- [Design](docs/design.md): how it works and what it relies on
+- [Validation records](docs/records/): what was tested, and where
+- [Contributing](CONTRIBUTING.md): building, testing and adding a findutils version
 
-A validator-only interface that reports a decision without running a search is deferred. It is not designed or
-implemented.
+Found a problem, or a way past the checks? [Open an issue](https://github.com/KostasKgr/bloody-find/issues).
 
-## License
-
-[MIT](LICENSE). The executable includes parts of Blood's runtime and standard library, which are also MIT
-licensed; a binary distribution must carry Blood's notice too. No other third-party source is included.
+[MIT licensed](LICENSE).

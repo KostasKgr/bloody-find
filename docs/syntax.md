@@ -2,7 +2,7 @@
 
 The syntax is the subset common to GNU findutils 4.9.0 and 4.10.0 that reads and prints. The authoritative list
 is `role_of` in [policy/grammar.blood](../policy/grammar.blood). For the meaning of each item, see the
-[findutils manual](https://www.gnu.org/software/findutils/manual/html_mono/find.html).
+[findutils manual](https://www.gnu.org/software/findutils/manual/).
 
 An argument vector has three parts, in this order: leading options, start points, expression.
 
@@ -55,6 +55,27 @@ These are refused wherever they are expression tokens, even if find would never 
 
 Anything else, including `-D`, `-context`, `-help` and `-version` in an expression, optimization levels above 3,
 and names that a later findutils release adds.
+
+## Refusals and exit status
+
+| Exit status | Meaning |
+| --- | --- |
+| 0, 1 | GNU find's own status |
+| 125 | The arguments were refused |
+| 126 | `/usr/bin/find` is unsuitable or could not be started |
+| 127 | `/usr/bin/find` does not exist |
+
+A refused argument produces three lines on standard error: the class (`blocked`, `unsupported` or `invalid`) with the
+argument's position and text, the reason, and `No search was run.` Bytes outside printable ASCII are escaped.
+
+A permitted search replaces the wrapper process with find, so output, exit status and signals are find's.
+
+## Differences from GNU find
+
+- Arguments that are not valid UTF-8 are refused. Files with such names are still found and printed.
+- Only the locale variables and `TZ` are passed on. `POSIXLY_CORRECT`, `BLOCK_SIZE` and the rest have no effect.
+- `--help` and `--version`, given alone, describe the wrapper.
+- Each search also runs `/usr/bin/find --version`, which adds a few milliseconds.
 
 ## Stricter than GNU find
 
