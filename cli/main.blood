@@ -48,6 +48,10 @@ priv fn run(raw: Vec<std.bytes.Bytes>) -> u8 needs { std.os.Libc, std.sys.Env, s
         std.sys.Stdio.eprintln(policy.describe(r.class, r.position, std.bytes.of_str(r.token).view_of(), r.reason))
         return EXIT_REJECTED
     }
+    if root_start_point(args) is .Some(r) {
+        std.sys.Stdio.eprintln(policy.describe(r.class, r.position, std.bytes.of_str(r.token).view_of(), r.reason))
+        return EXIT_REJECTED
+    }
     try {
         launch(args, backend_environment())?
         EXIT_UNSUITABLE

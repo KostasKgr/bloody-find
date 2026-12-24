@@ -130,3 +130,11 @@ test "deep nesting is handled without recursion" {
     args.push("-delete")
     assert verdict(args) == "blocked 100003"
 }
+
+test "start points are located between the leading options and the expression" {
+    assert start_points([]) == (0, 0)
+    assert start_points(["a", "b"]) == (0, 2)
+    assert start_points(["-name", "x"]) == (0, 0)
+    assert start_points(["-L", "-O3", "a", "-", "-name", "x"]) == (2, 4)
+    assert start_points(["-H", "--", "a", "!", "-name", "x"]) == (2, 3)
+}

@@ -86,6 +86,23 @@ for path in / // /. /.. /tmp/.. /tmp/../ /usr/../.; do
     rejected blocked "$path" -maxdepth 0
     rejected blocked . "$path" -name x
 done
+# The root under names that only the file system can resolve.
+ln -s / /tmp/rootlink; ln -s rootlink /tmp/rootlink2
+for path in ../.. ../../ ../../../.. /tmp/rootlink /tmp/rootlink/ /tmp/rootlink2 /tmp/rootlink/tmp/.. /proc/self/root; do
+    rejected blocked "$path"
+    rejected blocked -L "$path" -name x
+    rejected blocked . "$path" -maxdepth 0
+done
+cd / || exit 2
+rejected blocked
+rejected blocked .
+rejected blocked ./ -name x
+rejected blocked -name x
+rejected blocked -L -maxdepth 0
+accepted tmp/fixture -name '*.go'
+accepted /tmp/rootlink/tmp/fixture -name '*.go'
+cd /tmp/fixture || exit 2
+accepted .. -maxdepth 0
 for token in -foo --name -context -help --version ---noop '-(' '-!' -H -D '-exec=touch' -DELETE -newerXY; do
     rejected unsupported . "$token" x
 done

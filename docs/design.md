@@ -29,6 +29,12 @@ The policy is an allowlist of tokens. Each primary declares the operand it takes
 an action and an action is never skipped as an operand. The whole vector is checked before anything starts,
 without regard to short-circuit evaluation.
 
+The root is checked twice. The policy refuses every spelling that is `/` by its text. The command then
+compares the device and inode of each start point, or of `.` when none is given, with those of `/`. This finds
+symbolic links, `../..`, bind mounts of `/` and a working directory of `/`. A symbolic link to `/` is refused
+even without `-H` or `-L`. The path could change between this check and the search; the check prevents mistakes
+and is not a security boundary.
+
 The scan has no recursion, so nested parentheses cannot exhaust the wrapper's stack.
 
 ## Execution

@@ -1,0 +1,12 @@
+namespace bloody_find
+
+test "the filesystem root is recognized under other names" {
+    provide { std.os.Libc } {
+        for path in ["/", "/proc/self/root", "/proc/self/root/", "/usr/..", "../../../../../../../../../../../../../../../../../../../.."] {
+            std.test.assert_eq(path, is_filesystem_root(path), true)
+        }
+        for path in ["", ".", "/usr", "/proc", "/no/such/path"] {
+            std.test.assert_eq(path, is_filesystem_root(path), false)
+        }
+    }
+}

@@ -19,6 +19,8 @@ pub struct Rejection {
     reason: str
 }
 
+pub const ROOT_REASON: str = "searching from the filesystem root is not permitted by bloody-find; name a directory below it"
+
 priv const NEEDS_EXPRESSION: str = "an expression is missing after this token"
 
 /// Checks every argument after the program name. `None` means the whole vector is permitted.
@@ -32,11 +34,19 @@ pub fn check(args: [str]) -> Option<Rejection> {
             return reject(.Invalid, args, i, "an expression cannot start with this token")
         }
         if is_root(args[i]) {
-            return reject(.Blocked, args, i, "searching from the filesystem root is not permitted by bloody-find; name a directory below it")
+            return reject(.Blocked, args, i, ROOT_REASON)
         }
         i += 1
     }
     check_expression(args, i)
+}
+
+/// The indexes in `args` of the start points: `[first, end)`. Empty when find would use `.`.
+pub fn start_points(args: [str]) -> (u64, u64) {
+    let first = skip_leading_options(args)
+    let end = first
+    while end < args.len() && !starts_expression(args[end]) { end += 1 }
+    (first, end)
 }
 
 priv fn reject(class: Class, args: [str], index: u64, reason: str) -> Option<Rejection> {
@@ -62,7 +72,7 @@ priv fn starts_expression(token: str) -> bool {
 }
 
 /// Whether `path` names `/` by its text alone: absolute, with every component cancelled by `.` or
-/// `..`. Symbolic links and relative paths that climb to the root are not resolved.
+/// `..`. The command also compares each start point with `/` in the file system.
 pub fn is_root(path: str) -> bool {
     if !path.starts_with("/") { return false }
     let depth: u64 = 0

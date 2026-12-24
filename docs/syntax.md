@@ -15,8 +15,9 @@ An argument vector has three parts, in this order: leading options, start points
 Every argument up to the first that begins with `-` and has more characters, or is `(` or `!`. Without one, find
 searches the current directory.
 
-A start point is blocked when its text resolves to `/`: `/`, `//`, `/.`, `/..`, `/usr/..` and similar. A depth
-limit does not lift the block.
+A start point is blocked when its text resolves to `/`: `/`, `//`, `/.`, `/..`, `/usr/..` and similar. It is
+also blocked when it is the same directory as `/` in the file system: a symbolic link to `/`, `../..` that climbs
+to it, or `.`, given or implied, when the working directory is `/`. A depth limit does not lift the block.
 
 ## Expression
 

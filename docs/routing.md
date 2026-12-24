@@ -160,7 +160,7 @@ and over SSH.
 | --- | --- | --- | --- | --- |
 | `find … -delete`, `-exec`, `-fprint` | Token policy | bloody-find | A defect in the wrapper or compiler | Integration tests; add Landlock |
 | Dangerous token from a variable, array, glob or substitution | Check after expansion | bloody-find | None known | Bash expansion tests |
-| Unset variable turns `"$dir/"` into `/` | Root check | bloody-find | Links to `/`, `../..`, or `.` in `/` | Unit tests; resource limits |
+| Unset variable turns `"$dir/"` into `/` | Root check | bloody-find | Large directories below `/`; links to `/` that `-L` meets | Unit and integration tests; resource limits |
 | Dynamic command name | Never auto-allowed | Policy engine | The user approves without knowing the value | Engine tests |
 | Function, alias or `hash` entry | Refuse scripts that define them; clean Bash | Policy engine, launcher | A construct that the parser misreads | Differential tests against Bash |
 | `PATH` change | Absolute path | Policy engine | None for rewritten commands | Engine tests |

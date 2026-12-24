@@ -1,0 +1,31 @@
+/// Finds start points that are the filesystem root under another name, which their text cannot show.
+namespace bloody_find
+
+/// The first start point that is the same directory as `/`: a symbolic link to it, a relative path
+/// that climbs to it, a bind mount of it, or `.` when that is the working directory.
+///
+/// Symbolic links are followed even where find would not, because a trailing `/`, `-H` or `-L` makes
+/// find follow them. A path that cannot be examined is left for find to report.
+pub fn root_start_point(args: [str]) -> Option<policy.Rejection> needs { std.os.Libc } {
+    let (first, end) = policy.start_points(args)
+    if first == end && is_filesystem_root(".") {
+        return .Some(policy.Rejection { class: .Blocked, position: first + 1, token: ".", reason: "no start point was given and the working directory is the filesystem root; name a directory below it" })
+    }
+    for i in first..end {
+        if is_filesystem_root(args[i]) {
+            return .Some(policy.Rejection { class: .Blocked, position: i + 1, token: args[i].clone(), reason: policy.ROOT_REASON.clone() })
+        }
+    }
+    .None
+}
+
+/// Whether `path` and `/` have the same device and inode.
+pub fn is_filesystem_root(path: str) -> bool needs { std.os.Libc } {
+    try {
+        let a = std.os.stat_bytes(std.bytes.of_str(path).view_of())?
+        let b = std.os.stat_bytes(std.bytes.of_str("/").view_of())?
+        std.sys.stat_dev(a) == std.sys.stat_dev(b) && std.sys.stat_ino(a) == std.sys.stat_ino(b)
+    } catch {
+        std.os.Errno { .. } => false,
+    }
+}

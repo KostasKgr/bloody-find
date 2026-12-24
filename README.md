@@ -80,8 +80,8 @@ applies only to searches that go through it.
 It does not:
 
 - stop a process from running `/usr/bin/find`, another program or an interpreter directly;
-- limit which files a search can list, or how long it takes. The root check compares text, so it does not
-  detect a symbolic link to `/`, a relative path that climbs to it, or `.` when the working directory is `/`;
+- limit which files a search can list, or how long it takes. The root check covers start
+  points only: `/usr`, or a link to `/` that `-L` meets during the search, is not refused;
 - protect against a changed loader environment, such as `LD_PRELOAD`, or a replaced executable. Both act
   before the wrapper's code runs;
 - make the output safe. File names can hold newlines, terminal control sequences or text aimed at a model.
