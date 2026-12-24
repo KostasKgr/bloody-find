@@ -72,6 +72,14 @@ install -D -m 755 build/bloody-find "$HOME/bloody-find-test/bloody-find"
 A copy that an agent can overwrite restricts nothing. For use as a control, a trusted account has to own the
 executable and every directory above it. [docs/routing.md](docs/routing.md) covers deployment.
 
+## Install
+
+Install a copy that only root can change, so that a caller cannot replace it:
+
+```bash
+sudo install -o root -g root -m 755 build/bloody-find /usr/local/bin/bloody-find
+```
+
 ## Threat model
 
 The wrapper reduces accidental damage by a model that makes mistakes or follows an injected instruction. It
