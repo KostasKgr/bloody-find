@@ -39,9 +39,11 @@ A permitted search gives `find`'s own output and exit status. A refused one exit
 
 ## Install
 
-You need Linux on x86-64 (Intel Haswell, AMD Zen or newer), with either **Debian 13** or **Ubuntu 24.04**, WSL2 included.
+You need Linux on x86-64 (Intel Haswell, AMD Zen or newer), with **Debian 13**, **Ubuntu 24.04** or
+**Ubuntu 26.04**. WSL2 has been tested with Ubuntu 24.04 only.
 
 ```bash
+# On Ubuntu 26.04, replace libxml2 with libxml2-16.
 sudo apt-get install git curl gcc libc6-dev libxml2
 git clone https://github.com/KostasKgr/bloody-find.git
 cd bloody-find
