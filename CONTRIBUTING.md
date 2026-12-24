@@ -11,8 +11,8 @@ scripts/build.sh              # checks, lints, tests and builds build/bloody-fin
 tests/integration.sh          # takes about a minute
 ```
 
-`bootstrap.sh` needs `curl`, `tar`, `apt-get` and `gcc` with its C library headers. It pins the Blood release and the
-test images by SHA-256, and extracts Clang and strace from the host's package archive without installing them. To undo
+`bootstrap.sh` needs `curl`, `tar`, `apt-get`, `gcc` with its C library headers, and `libxml2`, which Clang loads. It pins
+the Blood release and the test images by SHA-256, and extracts Clang and strace from the host's package archive without installing them. To undo
 it, delete `.toolchain/`. After a change to a pinned version, delete `.toolchain/` and run it again.
 
 The integration tests need `bwrap`, from the `bubblewrap` package, and unprivileged user namespaces.

@@ -42,7 +42,7 @@ A permitted search gives `find`'s own output and exit status. A refused one exit
 You need Linux on x86-64 (Intel Haswell, AMD Zen or newer), with either **Debian 13** or **Ubuntu 24.04**, WSL2 included.
 
 ```bash
-sudo apt-get install git curl gcc libc6-dev
+sudo apt-get install git curl gcc libc6-dev libxml2
 git clone https://github.com/KostasKgr/bloody-find.git
 cd bloody-find
 scripts/bootstrap.sh    # downloads the build tools into .toolchain/
