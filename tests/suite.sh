@@ -230,7 +230,8 @@ while IFS= read -r line; do accepted . -name "$line"; done < <(printf '%s\n' '*.
 echo "# pipelines and descriptors"
 is "NUL output survives a pipeline" \
     "$("$wrapper" src -type f -print0 | sort -z | tr '\0' '|')" "$(reference src -type f -print0 | sort -z | tr '\0' '|')"
-"$wrapper" /usr | head -1 >/dev/null
+# CI runners can start jobs with SIGPIPE ignored, which find inherits and reports as a write error.
+env --default-signal=PIPE "$wrapper" /usr | head -1 >/dev/null
 is "closed pipe status" "${PIPESTATUS[0]}" 141
 is "stdin is left alone" "$(printf 'one\ntwo\n' | { "$wrapper" . -maxdepth 0 >/dev/null; cat; })" $'one\ntwo'
 
