@@ -11,7 +11,11 @@ failures=0
 scratch=
 trap '[[ -z $scratch ]] || rm -rf "$scratch"' EXIT
 
-[[ -x $binary && -d $tools/debian-13 ]] || { echo "run scripts/bootstrap.sh and scripts/build.sh first" >&2; exit 2; }
+images=(debian-13 ubuntu-24.04 ubuntu-26.04)
+[[ -x $binary ]] || { echo "run scripts/bootstrap.sh and scripts/build.sh first" >&2; exit 2; }
+for name in "${images[@]}"; do
+    [[ -d $tools/$name ]] || { echo "the $name test image is missing: run scripts/bootstrap.sh" >&2; exit 2; }
+done
 
 # image NAME BWRAP-ARG... -- COMMAND...: a read-only image in private namespaces with no network. The
 # caller appears as root there, so the image's files are root-owned as they are when installed.
@@ -33,7 +37,7 @@ scratch=$(mktemp -d "$root/build/test.XXXXXX")
 # A checkout can be group-writable, which the wrapper refuses in a backend.
 install -m 755 "$root/tests/logging-find.sh" "$scratch/logging-find"
 
-for name in debian-13 ubuntu-24.04; do
+for name in "${images[@]}"; do
     find=$tools/$name/usr/bin/find
     echo "== $name: $(image "$name" -- /usr/bin/find --version | head -1)"
     image "$name" --ro-bind "$find" /opt/find.real --ro-bind "$scratch/logging-find" /usr/bin/find -- \

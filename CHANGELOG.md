@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Supports Ubuntu 26.04, which has GNU findutils 4.10.0. Building there needs `libxml2-16` instead of `libxml2`.
+
 ## 0.1.0
 
 First public version.

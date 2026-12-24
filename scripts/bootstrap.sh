@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fills .toolchain/ with the pinned Blood release, a C compiler, strace and the two test images.
+# Fills .toolchain/ with the pinned Blood release, a C compiler, strace and the test images.
 # Needs no root and changes nothing outside the checkout. Removing .toolchain/ undoes it.
 set -euo pipefail
 # The wrapper refuses a backend below group-writable directories, so the images must not have them.
@@ -7,8 +7,10 @@ umask 022
 
 blood_version=0.0.22
 blood_sha256=f2189452575967f00d754e8a9c67dc6a915f9d8e8110b65514dcf52547e20b7b
-ubuntu_url=https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-amd64.tar.gz
-ubuntu_sha256=e77b6f10c2590cef872b33ee9f635a0e3fd1f57fb074c0e52b5c7f56147a0c86
+ubuntu_24_url=https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-amd64.tar.gz
+ubuntu_24_sha256=e77b6f10c2590cef872b33ee9f635a0e3fd1f57fb074c0e52b5c7f56147a0c86
+ubuntu_26_url=https://cdimage.ubuntu.com/ubuntu-base/releases/26.04/release/ubuntu-base-26.04.1-base-amd64.tar.gz
+ubuntu_26_sha256=a496a960472ce474a59590b8987d3a1135d3cbef1991f3b1abe8cacfea8bf85a
 debian_url=https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts/487d9833dca11a746bb161bf9c7d7277a17c41b3/trixie/slim/oci/blobs/rootfs.tar.gz
 debian_sha256=95e67d9a68c49a4851abf3fb57c4ce47e2062edebb16dd0a4bd711b40f37a13b
 
@@ -43,8 +45,10 @@ unpack() {
 
 fetch "https://github.com/anomalyco/blood/releases/download/v$blood_version/blood-$blood_version-linux-x86_64.tar.gz" "$blood_sha256" blood.tar.gz
 unpack blood.tar.gz blood
-fetch "$ubuntu_url" "$ubuntu_sha256" ubuntu-24.04.tar.gz
+fetch "$ubuntu_24_url" "$ubuntu_24_sha256" ubuntu-24.04.tar.gz
 unpack ubuntu-24.04.tar.gz ubuntu-24.04
+fetch "$ubuntu_26_url" "$ubuntu_26_sha256" ubuntu-26.04.tar.gz
+unpack ubuntu-26.04.tar.gz ubuntu-26.04
 fetch "$debian_url" "$debian_sha256" debian-13.tar.gz
 unpack debian-13.tar.gz debian-13
 
